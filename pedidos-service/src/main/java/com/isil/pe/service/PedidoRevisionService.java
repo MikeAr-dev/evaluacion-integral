@@ -7,6 +7,7 @@ import com.isil.pe.exception.RevisionDuplicadaException;
 import com.isil.pe.exception.SolicitudInvalidaException;
 import com.isil.pe.repository.PedidoOperacionJdbcRepository;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PedidoRevisionService {
+
+    /** Coincide con VARCHAR(500) de pedido_revision.observacion. */
+    static final int OBSERVACION_MAX = 500;
 
     private final PedidoOperacionJdbcRepository pedidoOperacionJdbcRepository;
 
@@ -30,6 +34,10 @@ public class PedidoRevisionService {
         if (observacion == null || observacion.isBlank()) {
             throw new SolicitudInvalidaException("La observación no puede estar vacía.");
         }
+        if (observacion.trim().length() > OBSERVACION_MAX) {
+            throw new SolicitudInvalidaException(
+                    "La observación no puede superar " + OBSERVACION_MAX + " caracteres.");
+        }
 
         Boolean revisadoActual = pedidoOperacionJdbcRepository.obtenerEstadoRevisadoPedido(pedidoId)
                 .orElseThrow(() -> new PedidoNoEncontradoException("No existe el pedido con ID: " + pedidoId));
@@ -43,7 +51,8 @@ public class PedidoRevisionService {
             throw new RevisionDuplicadaException("El pedido con ID " + pedidoId + " ya fue revisado o no pudo actualizarse.");
         }
 
-        LocalDateTime fechaRevision = LocalDateTime.now();
+        // DATETIME(6) guarda microsegundos: se trunca para que el 201 y el listado muestren la misma fecha.
+        LocalDateTime fechaRevision = LocalDateTime.now().truncatedTo(ChronoUnit.MICROS);
         String observacionLimpia = observacion.trim();
 
         try {

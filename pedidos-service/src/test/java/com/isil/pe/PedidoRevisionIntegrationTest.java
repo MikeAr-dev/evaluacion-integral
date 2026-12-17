@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.isil.pe.controller.dto.RevisionPedidoResponse;
@@ -19,11 +21,13 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 class PedidoRevisionIntegrationTest {
 
     @Autowired
@@ -102,6 +106,43 @@ class PedidoRevisionIntegrationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"observacion\":\"   \"}")
                 )
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void debeRetornar201YLuego409CuandoSeRepiteLaRevisionViaMockMvc() throws Exception {
+        Long pedidoId = insertarPedidoPendienteDePrueba();
+
+        mockMvc.perform(post("/api/v1/pedidos/{id}/revisiones", pedidoId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"observacion\":\"Conforme\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.pedidoId").value(pedidoId))
+                .andExpect(jsonPath("$.revisado").value(true))
+                .andExpect(jsonPath("$.observacion").value("Conforme"))
+                .andExpect(jsonPath("$.fechaRevision").exists());
+
+        mockMvc.perform(post("/api/v1/pedidos/{id}/revisiones", pedidoId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"observacion\":\"Otra observacion\"}"))
+                .andExpect(status().isConflict());
+
+        String observacion = jdbcTemplate.queryForObject(
+                "SELECT observacion FROM pedido_revision WHERE pedido_id = ?", String.class, pedidoId);
+        Integer filas = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pedido_revision WHERE pedido_id = ?", Integer.class, pedidoId);
+        assertThat(observacion).isEqualTo("Conforme");
+        assertThat(filas).isEqualTo(1);
+    }
+
+    @Test
+    void debeRetornar404CuandoElPedidoNoExisteY400ConEstadoInvalido() throws Exception {
+        mockMvc.perform(post("/api/v1/pedidos/{id}/revisiones", 999_999)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"observacion\":\"Conforme\"}"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(get("/api/v1/pedidos/revisiones").param("estado", "OTRO"))
                 .andExpect(status().isBadRequest());
     }
 
