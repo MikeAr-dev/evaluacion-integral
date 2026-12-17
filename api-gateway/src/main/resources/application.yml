@@ -14,11 +14,19 @@ spring:
       server:
         webmvc:
           routes:
+            # Listado y registro de pedidos (rutas previas conservadas).
             - id: pedidos
               uri: lb://pedidos-service
               predicates:
-                - Path=/api/v1/pedidos,/api/v1/pedidos/**
+                - Path=/api/v1/pedidos
                 - Method=GET,POST
+            # Revisión de un pedido: solo POST y solo esta ruta.
+            # GET /api/v1/pedidos/revisiones es interno (lo consume Reportes) y no se publica.
+            - id: pedidos-revision
+              uri: lb://pedidos-service
+              predicates:
+                - Path=/api/v1/pedidos/{id}/revisiones
+                - Method=POST
             - id: reportes
               uri: lb://pedidos-reportes-service
               predicates:
