@@ -19,7 +19,7 @@
             <p class="eyebrow">Spring Boot 4.1 · Spring MVC · Inyección de Dependencias</p>
             <h1>Sistema de Pedidos</h1>
             <p class="subtitulo">
-                El catálogo, precio y stock provienen de inventario-service; H2 conserva los pedidos durante la ejecución.
+                El catálogo, precio y stock provienen de inventario-service (SQL Server); pedidos-service guarda los pedidos en MySQL. Todo pasa por el API Gateway.
             </p>
         </div>
         <c:url var="logoutUrl" value="/logout"/>
@@ -28,7 +28,7 @@
             <button type="submit">Cerrar sesión</button>
         </form>
         <div class="flujo">
-            DispatcherServlet → Controller → Service → RestClient → inventario-service · Pedido → H2
+            DispatcherServlet → Controller → RestClient → API Gateway → pedidos-service (MySQL) · inventario-service (SQL Server)
         </div>
     </header>
 
@@ -113,6 +113,12 @@
             <a href="${reportePedidosUrl}" class="boton-link boton-link-primario">
                 <span aria-hidden="true">▦</span>
                 Ver reporte de pedidos
+            </a>
+
+            <c:url var="supervisionUrl" value="/supervision/pedidos"/>
+            <a href="${supervisionUrl}" class="boton-link boton-link-secundario">
+                <span aria-hidden="true">✓</span>
+                Supervisión de pedidos
             </a>
         </div>
 

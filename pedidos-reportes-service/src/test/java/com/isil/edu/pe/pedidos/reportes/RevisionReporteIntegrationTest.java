@@ -11,6 +11,7 @@ import com.isil.edu.pe.pedidos.reportes.client.PedidosServiceClient;
 import com.isil.edu.pe.pedidos.reportes.controller.dto.EstadisticasRevisionDto;
 import com.isil.edu.pe.pedidos.reportes.controller.dto.PedidoRevisionReporteDto;
 import com.isil.edu.pe.pedidos.reportes.exception.PedidosServiceNoDisponibleException;
+import com.isil.edu.pe.pedidos.reportes.exception.SolicitudInvalidaException;
 import com.isil.edu.pe.pedidos.reportes.repository.PedidoReporteJdbcRepository;
 import com.isil.edu.pe.pedidos.reportes.service.RevisionReporteService;
 import java.math.BigDecimal;
@@ -77,11 +78,31 @@ class RevisionReporteIntegrationTest {
         EstadisticasRevisionDto stats = revisionReporteService.obtenerEstadisticasRevisiones();
 
         assertThat(stats.totalPedidos()).isEqualTo(2);
-        assertThat(stats.pedidosRevisados()).isEqualTo(1);
-        assertThat(stats.pedidosPendientes()).isEqualTo(1);
-        assertThat(stats.porcentajeRevisados()).isEqualByComparingTo("50.00");
-        assertThat(stats.importeTotalRevisados()).isEqualByComparingTo("100.00");
-        assertThat(stats.importeTotalPendientes()).isEqualByComparingTo("50.00");
+        assertThat(stats.totalRevisados()).isEqualTo(1);
+        assertThat(stats.totalPendientes()).isEqualTo(1);
+        assertThat(stats.porcentajeRevisado()).isEqualByComparingTo("50.00");
+    }
+
+    @Test
+    void debeRetornarPorcentajeCeroCuandoNoHayPedidos() throws Exception {
+        when(pedidosServiceClient.obtenerRevisiones(null)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/pedidos/estadisticas/revisiones"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalPedidos").value(0))
+                .andExpect(jsonPath("$.totalRevisados").value(0))
+                .andExpect(jsonPath("$.totalPendientes").value(0))
+                .andExpect(jsonPath("$.porcentajeRevisado").value(0));
+    }
+
+    @Test
+    void debeRetornar400CuandoPedidosRechazaElEstado() throws Exception {
+        when(pedidosServiceClient.obtenerRevisiones("OTRO"))
+                .thenThrow(new SolicitudInvalidaException("Estado inválido", null));
+
+        mockMvc.perform(get("/api/v1/pedidos/revisiones").param("estado", "OTRO"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
     }
 
     @Test
