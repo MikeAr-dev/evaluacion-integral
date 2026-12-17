@@ -1,0 +1,534 @@
+{
+  "info": {
+    "_postman_id": "00c2e61a-638a-4c08-bcae-10849620b44f",
+    "name": "EI · Revisión distribuida de pedidos",
+    "description": "Ejecutar en orden con el Runner y el entorno 'EI local'. Todas las llamadas de negocio van por {{baseGateway}}. La carpeta Diagnóstico consulta servicios directos solo para health/Eureka (C7). Cada ejecución crea un pedido nuevo; para reiniciar datos usar pedidos-service/database/02_datos_prueba_revision.sql e inventario-service/database/02_reset_stock_demo.sql.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Casos C1–C7 por Gateway",
+      "item": [
+        {
+          "name": "00 Stock antes (público por Gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock",
+            "description": "C1 · diagnóstico de stock antes del registro."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 stock público\", () => pm.response.to.have.status(200));",
+                  "const s = pm.response.json();",
+                  "pm.test(\"JSON con codigo y stock\", () => { pm.expect(s.codigo).to.eql(pm.environment.get(\"productoCodigo\")); pm.expect(s.stock).to.be.a(\"number\"); });",
+                  "pm.test(\"Hay stock suficiente para el caso C1\", () => pm.expect(s.stock).to.be.at.least(Number(pm.environment.get(\"cantidad\"))));",
+                  "pm.environment.set(\"stockAntes\", s.stock);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "01 C1 Registro integrado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"{{cliente}}\",\n  \"productoCodigo\": \"{{productoCodigo}}\",\n  \"cantidad\": {{cantidad}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set(\"cliente\", \"Cliente Postman \" + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "const p = pm.response.json();",
+                  "pm.test(\"DTO con id, cliente, producto y total\", () => {",
+                  "  pm.expect(p.id).to.be.a(\"number\");",
+                  "  pm.expect(p.cliente).to.eql(pm.environment.get(\"cliente\"));",
+                  "  pm.expect(p.productoCodigo).to.eql(pm.environment.get(\"productoCodigo\"));",
+                  "});",
+                  "pm.test(\"total = precioUnitario * cantidad\", () => {",
+                  "  pm.expect(Number(p.total)).to.be.closeTo(Number(p.precioUnitario) * p.cantidad, 0.001);",
+                  "});",
+                  "pm.environment.set(\"pedidoId\", p.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 C1 Stock después (descontado en Jakarta)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/stock",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"stock = stockAntes - cantidad\", () => {",
+                  "  const esperado = Number(pm.environment.get(\"stockAntes\")) - Number(pm.environment.get(\"cantidad\"));",
+                  "  pm.expect(pm.response.json().stock).to.eql(esperado);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 C2 Revisión válida",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos/{{pedidoId}}/revisiones",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"observacion\":\"Conforme\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test(\"Contrato: pedidoId, revisado, observacion, fechaRevision\", () => {",
+                  "  pm.expect(r.pedidoId).to.eql(Number(pm.environment.get(\"pedidoId\")));",
+                  "  pm.expect(r.revisado).to.eql(true);",
+                  "  pm.expect(r.observacion).to.eql(\"Conforme\");",
+                  "  pm.expect(r.fechaRevision).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 C3 Revisión duplicada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos/{{pedidoId}}/revisiones",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"observacion\":\"Segunda revisión (no debe guardarse)\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 Conflict\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"ProblemDetail con status 409\", () => pm.expect(pm.response.json().status).to.eql(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 C4 Observación vacía",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos/{{pedidoId}}/revisiones",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"observacion\":\"   \"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Mensaje comprensible\", () => pm.expect(pm.response.json().detail).to.include(\"observación\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 C4 ID inexistente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/pedidos/{{pedidoInexistente}}/revisiones",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"observacion\":\"Conforme\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 Not Found\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"ProblemDetail con status 404\", () => pm.expect(pm.response.json().status).to.eql(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 C4 Estado inválido",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseGateway}}/api/v1/reportes/revisiones?estado=OTRO",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 Bad Request (no 503)\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 C5 Listado filtrado REVISADO",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseGateway}}/api/v1/reportes/revisiones?estado=REVISADO",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "const lista = pm.response.json();",
+                  "pm.test(\"Todos revisados\", () => lista.forEach(x => pm.expect(x.revisado).to.eql(true)));",
+                  "const mio = lista.find(x => x.pedidoId === Number(pm.environment.get(\"pedidoId\")));",
+                  "pm.test(\"Incluye el pedido revisado con su observación original\", () => {",
+                  "  pm.expect(mio).to.be.an(\"object\");",
+                  "  pm.expect(mio.observacion).to.eql(\"Conforme\");",
+                  "  pm.expect(mio.fechaRevision).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Estructura del DTO\", () => pm.expect(mio).to.have.all.keys(\"pedidoId\",\"cliente\",\"productoCodigo\",\"total\",\"revisado\",\"observacion\",\"fechaRevision\"));",
+                  "pm.environment.set(\"cantRevisados\", lista.length);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 C5 Listado filtrado PENDIENTE",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseGateway}}/api/v1/reportes/revisiones?estado=PENDIENTE",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "const lista = pm.response.json();",
+                  "pm.test(\"Al menos un pendiente (datos controlados)\", () => pm.expect(lista.length).to.be.above(0));",
+                  "pm.test(\"Todos pendientes con observación y fecha nulas\", () => lista.forEach(x => {",
+                  "  pm.expect(x.revisado).to.eql(false); pm.expect(x.observacion).to.eql(null); pm.expect(x.fechaRevision).to.eql(null);",
+                  "}));",
+                  "pm.test(\"No incluye el pedido revisado\", () => pm.expect(lista.map(x => x.pedidoId)).to.not.include(Number(pm.environment.get(\"pedidoId\"))));",
+                  "pm.environment.set(\"cantPendientes\", lista.length);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 C5 Resumen de revisiones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseGateway}}/api/v1/reportes/estadisticas/revisiones",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "const e = pm.response.json();",
+                  "pm.test(\"Campos del contrato\", () => pm.expect(e).to.have.all.keys(\"totalPedidos\",\"totalRevisados\",\"totalPendientes\",\"porcentajeRevisado\"));",
+                  "pm.test(\"Totales coinciden con los listados filtrados\", () => {",
+                  "  pm.expect(e.totalRevisados).to.eql(Number(pm.environment.get(\"cantRevisados\")));",
+                  "  pm.expect(e.totalPendientes).to.eql(Number(pm.environment.get(\"cantPendientes\")));",
+                  "  pm.expect(e.totalPedidos).to.eql(e.totalRevisados + e.totalPendientes);",
+                  "});",
+                  "pm.test(\"porcentajeRevisado correcto\", () => {",
+                  "  const esperado = e.totalPedidos === 0 ? 0 : Math.round(e.totalRevisados * 10000 / e.totalPedidos) / 100;",
+                  "  pm.expect(Number(e.porcentajeRevisado)).to.be.closeTo(esperado, 0.01);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 C7 Lectura interna de revisiones NO publicada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseGateway}}/api/v1/pedidos/revisiones",
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Gateway no publica la lectura interna (404/405)\", () => pm.expect(pm.response.code).to.be.oneOf([404, 405]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12 C7 Reserva de Inventario NO publicada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseGateway}}/api/v1/inventario/productos/codigo/{{productoCodigo}}/reservas",
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"cantidad\":1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Gateway no publica la reserva (404/405)\", () => pm.expect(pm.response.code).to.be.oneOf([404, 405]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Diagnóstico (C7)",
+      "item": [
+        {
+          "name": "Health discovery-server",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8761/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"UP\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql(\"UP\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health api-gateway",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseGateway}}/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"UP\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql(\"UP\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health pedidos-service",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8085/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"UP\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql(\"UP\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health pedidos-reportes-service",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "http://localhost:8083/pedidos-reportes-service/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"UP\", () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql(\"UP\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eureka: instancias registradas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "http://localhost:8761/eureka/apps"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200\", () => pm.response.to.have.status(200));",
+                  "const apps = [].concat(pm.response.json().applications.application);",
+                  "[\"API-GATEWAY\",\"PEDIDOS-SERVICE\",\"PEDIDOS-REPORTES-SERVICE\"].forEach(n => pm.test(n + \" UP\", () => {",
+                  "  const a = apps.find(x => x.name === n); pm.expect(a, n).to.be.an(\"object\");",
+                  "  pm.expect([].concat(a.instance).some(i => i.status === \"UP\")).to.eql(true);",
+                  "}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
