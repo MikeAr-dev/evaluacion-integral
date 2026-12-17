@@ -15,6 +15,13 @@ public class ApiExceptionHandler {
     return problem;
   }
 
+  @ExceptionHandler(SolicitudInvalidaException.class)
+  public ProblemDetail solicitudInvalida(SolicitudInvalidaException e) {
+    ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    problem.setTitle("Solicitud inválida");
+    return problem;
+  }
+
   @ExceptionHandler(PedidosServiceNoDisponibleException.class)
   public ProblemDetail pedidosServiceNoDisponible(PedidosServiceNoDisponibleException e) {
     ProblemDetail problem = ProblemDetail.forStatusAndDetail(

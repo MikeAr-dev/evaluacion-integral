@@ -21,6 +21,7 @@ public class RevisionReporteService {
         return pedidosServiceClient.obtenerRevisiones(estado);
     }
 
+    /** Calcula el resumen a partir de la API de Pedidos sin filtro (todos los pedidos). */
     public EstadisticasRevisionDto obtenerEstadisticasRevisiones() {
         List<PedidoRevisionReporteDto> todos = pedidosServiceClient.obtenerRevisiones(null);
 
@@ -28,28 +29,11 @@ public class RevisionReporteService {
         long revisados = todos.stream().filter(PedidoRevisionReporteDto::revisado).count();
         long pendientes = total - revisados;
 
-        BigDecimal porcentajeRevisados = total == 0
-                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
-                : BigDecimal.valueOf(revisados * 100.0)
+        BigDecimal porcentajeRevisado = total == 0
+                ? BigDecimal.ZERO
+                : BigDecimal.valueOf(revisados * 100)
                   .divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
 
-        BigDecimal importeRevisados = todos.stream()
-                .filter(PedidoRevisionReporteDto::revisado)
-                .map(p -> p.total() != null ? p.total() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        BigDecimal importePendientes = todos.stream()
-                .filter(p -> !p.revisado())
-                .map(p -> p.total() != null ? p.total() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        return new EstadisticasRevisionDto(
-                total,
-                revisados,
-                pendientes,
-                porcentajeRevisados,
-                importeRevisados,
-                importePendientes
-        );
+        return new EstadisticasRevisionDto(total, revisados, pendientes, porcentajeRevisado);
     }
 }
